@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pagina riservata</title>
+<meta name="description" content="Il contenuto di questa pagina si apre solo con il link completo.">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#f4f5f4">
+<!-- La pagina decifrata eredita questa regola: può caricare solo le tessere delle mappe. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; font-src data:; connect-src 'self'; img-src 'self' data: blob: https://server.arcgisonline.com https://*.tile.openstreetmap.fr https://wms.cartografia.agenziaentrate.gov.it; base-uri 'none'; form-action 'none'">
+<link rel="canonical" href="https://lucagenoni.github.io/quaderno/">
+<link rel="icon" href="icona.png">
+<link rel="apple-touch-icon" href="icona.png">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://lucagenoni.github.io/quaderno/">
+<meta property="og:title" content="Pagina riservata">
+<meta property="og:description" content="Il contenuto di questa pagina si apre solo con il link completo.">
+<meta property="og:image" content="https://lucagenoni.github.io/quaderno/anteprima.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Pagina riservata">
+<meta name="twitter:card" content="summary_large_image">
+<style>
+  body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #f4f5f4; color: #1c211e;
+         font: 20px/1.5 system-ui, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 26em; padding: 24px; }
+  h1 { font-size: 1.5em; margin: 0 0 .4em; }
+  p { margin: 0; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Pagina riservata</h1>
+  <p id="avviso" role="status">La pagina si sta aprendo.</p>
+  <noscript><p>Per aprire la pagina bisogna attivare JavaScript.</p></noscript>
+</main>
+<script>
+(async () => {
+  const avvisa = testo => { document.getElementById("avviso").textContent = testo; };
+  const SENZA_CHIAVE = "Questa pagina si apre solo con il link completo. Se il link è arrivato in un messaggio, va aperto da lì.";
+  addEventListener("hashchange", () => location.reload());
+
+  // La chiave sta dopo il #, quindi il browser non la manda al server.
+  const trovata = /^#k=([0-9a-f]{64})$/i.exec(location.hash);
+  if (!trovata) return avvisa(SENZA_CHIAVE);
+  if (!window.isSecureContext || !window.DecompressionStream) return avvisa("Questo browser è troppo vecchio per aprire la pagina: va aggiornato.");
+
+  let dati;
+  try {
+    const risposta = await fetch("dati.bin", { cache: "no-cache" });
+    if (!risposta.ok) throw new Error(risposta.status);
+    dati = new Uint8Array(await risposta.arrayBuffer());
+  } catch {
+    return avvisa("La pagina non si è scaricata. Bisogna controllare la connessione e ricaricare.");
+  }
+
+  let compresso;
+  try {
+    const byte = Uint8Array.from(trovata[1].match(/../g), c => parseInt(c, 16));
+    const chiave = await crypto.subtle.importKey("raw", byte, "AES-GCM", false, ["decrypt"]);
+    // AES-GCM rifiuta una chiave sbagliata o dati modificati: qui non arriva nulla di non verificato.
+    compresso = await crypto.subtle.decrypt({ name: "AES-GCM", iv: dati.subarray(0, 12) }, chiave, dati.subarray(12));
+  } catch {
+    return avvisa(SENZA_CHIAVE);
+  }
+
+  const html = await new Response(new Blob([compresso]).stream().pipeThrough(new DecompressionStream("gzip"))).text();
+  document.open();
+  document.write(html);
+  document.close();
+})();
+</script>
+</body>
+</html>
